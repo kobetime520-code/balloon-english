@@ -1,0 +1,9 @@
+# 只發布遊戲本身；其他檔案一律留在本機
+*
+!.gitignore
+!.nojekyll
+!index.html
+!manifest.webmanifest
+!sw.js
+!icon-180.png
+!icon-512.png
