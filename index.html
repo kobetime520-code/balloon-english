@@ -234,10 +234,36 @@ function findVoice(){
   voice=v.sort((a,b)=>sc(b)-sc(a))[0]||null;
 }
 findVoice();synth?.addEventListener?.('voiceschanged',findVoice);
-setTimeout(()=>{findVoice();$('#novoice').hidden=!!voice||srv},2500);
-// phone version: the home server speaks, because phone browsers often have no usable voice
-const srv=location.protocol==='http:'&&/^(192\.168|10|172)\./.test(location.hostname),au=srv?new Audio():null;
-const note=m=>{fetch('/log?m='+encodeURIComponent(m)).catch(()=>{})};
+setTimeout(()=>{findVoice();$('#novoice').hidden=!!voice||srv||!!clips},2500);
+// Phones play recorded speech from voice.bin: their built-in voice is often silent in a web page.
+// Computers use their own voice when they have an English one. The home Wi-Fi server speaks by itself.
+const web=/^http/.test(location.protocol)&&!window.claude,home0=web&&location.protocol==='http:'&&/^(192\.168|10|172)\./.test(location.hostname);
+const srv=home0&&location.pathname!=='/test',touch=navigator.maxTouchPoints>0||/iPhone|iPad|Android/.test(navigator.userAgent);
+const au=web?new Audio():null,note=m=>{if(home0)fetch('/log?m='+encodeURIComponent(m)).catch(()=>{})};
+let clips=null;const missing=new Set();
+const bundle=web&&!srv?fetch('voice.bin').then(async r=>{
+  if(!r.ok)throw 0;const b=await r.arrayBuffer(),n=new DataView(b).getUint32(0,true);
+  clips={at:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n))),b,o:4+n};$('#novoice').hidden=true;
+}).catch(()=>{}):Promise.resolve();
+const recorded=()=>web&&!srv&&(touch||!voice);
+let blobUrl='';
+function clipUrl(t){
+  const parts=[];
+  for(const x of t.match(/[^.!?]+/g)||[]){
+    const k=x.toLowerCase().replace(/[^a-z0-9' -]/g,'').trim();if(!k)continue;
+    const c=clips?.at[k];if(!c){missing.add(k);return ''}
+    parts.push(new Uint8Array(clips.b,clips.o+c[0],c[1]));
+  }
+  if(!parts.length)return '';
+  if(blobUrl)URL.revokeObjectURL(blobUrl);
+  return blobUrl=URL.createObjectURL(new Blob(parts,{type:'audio/mpeg'}));
+}
+function playUrl(url,t,res,speed){
+  au.onended=res;au.onplaying=()=>heard(true);
+  au.onerror=()=>{note('audio-error '+(au.error?.code??''));au.onerror=null;speak(t,res)};
+  au.src=url;au.playbackRate=au.defaultPlaybackRate=speed;
+  au.play().catch(e=>{if(e.name!=='AbortError'){note('play-blocked '+e.name);heard(false)}});
+}
 const hush=()=>{if(synth&&(synth.speaking||synth.pending)){synth.cancel();return true}return false};
 const heard=ok=>{$('#vtry').textContent=ok?'語音已開始播放。聽不到的話，請調高音量並關閉靜音模式。':'這台裝置沒有播放語音。'};
 function speak(t,res){
@@ -247,14 +273,14 @@ function speak(t,res){
   u.onstart=()=>heard(true);u.onend=res;u.onerror=e=>{if(!/interrupted|canceled/.test(e.error))heard(false);setTimeout(res,900)};
   hush()?tm=setTimeout(go,120):go(); // iPhone goes mute if cancel() runs while nothing is playing
 }
+let sayNo=0;
 function say(t){
-  clearTimeout(tm);
+  clearTimeout(tm);const no=++sayNo;
   return new Promise(res=>{
-    setTimeout(res,1800+t.length*150);
-    if(!srv)return speak(t,res);
-    au.onended=res;au.onerror=()=>{note('audio-error '+(au.error?.code??''));au.onerror=null;speak(t,res)};
-    au.src=`/say?r=${S.rate}&t=${encodeURIComponent(t)}`;
-    au.play().catch(e=>{if(e.name!=='AbortError')note('play-blocked '+e.name)});
+    setTimeout(res,2200+t.length*170);
+    if(srv)return playUrl(`/say?r=${S.rate}&t=${encodeURIComponent(t)}`,t,res,1);
+    if(!recorded())return speak(t,res);
+    bundle.then(()=>{if(no!==sayNo)return res();const u=clipUrl(t);u?playUrl(u,t,res,S.rate/.8):speak(t,res)});
   });
 }
 function silence(){
@@ -272,7 +298,7 @@ function tone(...ns){
 // phones only allow sound that starts inside a tap, so the first tap opens both channels
 addEventListener('click',()=>{
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} // iPhone: play even on silent
-  if(srv){au.src=silence();au.addEventListener('playing',function f(){if(au.src.includes('/say')){au.removeEventListener('playing',f);note('speech-playing')}});au.play().catch(e=>{if(e.name!=='AbortError')note('first-tap '+e.name)})}
+  if(au){let quiet=au.src=silence();au.addEventListener('playing',function f(){if(au.src!==quiet){au.removeEventListener('playing',f);note('speech-playing')}});au.play().catch(e=>{if(e.name!=='AbortError')note('first-tap '+e.name)})}
   try{ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
 },{capture:true,once:true});
 const good=()=>tone(523,659,784),oops=()=>tone(220,196),tick=()=>tone(700);
@@ -346,7 +372,7 @@ M74 34C72 4 26 4 26 32C26 58 70 58 74 34L70 90`);
 let run=0,cur=null,lock=false,ask='',t0=Date.now();
 const stage=$('#stage');
 const later=(f,ms)=>{const k=run;setTimeout(()=>k===run&&f(),ms)};
-function show(id){run++;hush();au?.pause();clearTimeout(tm);for(const s of document.querySelectorAll('.scr'))s.hidden=s.id!==id;scrollTo(0,0)}
+function show(id){run++;sayNo++;hush();au?.pause();clearTimeout(tm);for(const s of document.querySelectorAll('.scr'))s.hidden=s.id!==id;scrollTo(0,0)}
 function prompt(html,speech){$('#txt').innerHTML=html;ask=speech;later(()=>say(speech),350)}
 function win(t){
   if(lock)return;lock=true;good();$('#pips').children[cur.i].className='on';
@@ -415,7 +441,7 @@ const G=[
  }},
 {id:'pop',en:'Pop',zh:'字母泡泡',pic:'fish',c:['#1c9ed4','#0d4a6b'],how:'聽字母名、認字形。1 看大寫找大寫、2 看大寫找小寫、3 只用聽的，大小寫都要找。',deck:()=>[...ABC],
  round(lv,ch){
-  const U=ch.toUpperCase(),T=lv===1?[U,U,U]:lv===2?[ch,ch,ch]:[U,U,ch,ch],shown=lv<3||!(voice||srv);cur.key='letter '+U;
+  const U=ch.toUpperCase(),T=lv===1?[U,U,U]:lv===2?[ch,ch,ch]:[U,U,ch,ch],shown=lv<3||!(voice||srv||clips);cur.key='letter '+U;
   prompt(shown?`Pop <span class="big">${U}</span>`:'Listen and pop!',`Pop the letter ${U}. ${U}!`);
   const near=[...(LOOK[U]||'')].map(x=>lv===1?x:x.toLowerCase()).concat(lv>1?[...(look[ch]||'')]:[]).filter(x=>x.toLowerCase()!==ch);
   const rest=mix([...ABC].filter(x=>x!==ch&&!near.some(y=>y.toLowerCase()===x))).map(x=>lv===1||(lv===3&&rnd(2))?x.toUpperCase():x);
@@ -472,7 +498,7 @@ const G=[
   for(const b of stage.querySelectorAll('.tiles button'))b.onclick=()=>{if(lock)return;const x=b.textContent;
    if(x!==w[at])return slip(`That is ${x.toUpperCase()}. Try again. ${w}.`,b);
    sl[at].textContent=x;sl[at].className='in';b.classList.add('used');at++;
-   if(at===end){if(lv===1)$('#txt').textContent=w;win([...w.toUpperCase()].join(', ')+`. ${w}!`)}else{tick();say(x.toUpperCase())}};
+   if(at===end){if(lv===1)$('#txt').textContent=w;win([...w.toUpperCase()].join('. ')+`. ${w}!`)}else{tick();say(x.toUpperCase())}};
  }}];
 
 /* ---------- home, book, parents ---------- */
@@ -487,7 +513,7 @@ $('#tobook').onclick=()=>{show('book');const o=me().stick;$('#cnt').textContent=
  $('#pages').innerHTML=ALL.map(n=>`<button class="${o.includes(n)?'':'off'}">${spr(n)}${nm(n)}</button>`).join('');[...$('#pages').children].forEach((b,i)=>b.onclick=()=>say(nm(ALL[i])))};
 $('#how').innerHTML=G.map(g=>`<div>${spr(g.pic)}<span><dt>${g.en}　${g.zh}</dt><dd>${g.how}</dd></span></div>`).join('');
 function adult(){
- show('adult');$('#vname').textContent=srv?'目前使用：家中電腦提供的英文語音':voice?`目前使用：${voice.name}`:'這台裝置找不到英文語音，請到系統設定安裝。';
+ show('adult');$('#vname').textContent=srv?'目前使用：家中電腦提供的英文語音':recorded()&&clips?'目前使用：遊戲內附的英文語音':voice?`目前使用：${voice.name}`:'這台裝置找不到英文語音，請到系統設定安裝。';
  const m=Object.entries(me().miss).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
  $('#weak').textContent=m.length?`${['兔子','小熊'][S.who]}第一次沒答對的：${m.join('、')}`:'目前沒有。孩子答錯過的單字、字母與數字會列在這裡，之後一次答對就會移除。';
  for(const b of document.querySelectorAll('[data-r]')){b.setAttribute('aria-pressed',+b.dataset.r===S.rate);b.onclick=()=>{S.rate=+b.dataset.r;save();adult();say('Where is the rabbit?')}}
@@ -519,6 +545,7 @@ function start(d){
  if(o?.prof?.length===2)S={...S,...o,prof:o.prof.map(x=>({...fresh(),...x}))};
  home();
 }
+window.voiceGaps=()=>[...missing];
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }</script>

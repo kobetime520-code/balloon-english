@@ -1,8 +1,8 @@
 // Balloon English: keeps the game on the device so it opens without a network.
 // Shell files are served from the device first and refreshed in the background,
 // so a new version shows up the next time the game is opened.
-const SHELL='balloon-shell-v1',FONTS='balloon-fonts';
-const FILES=['./','manifest.webmanifest','icon-180.png','icon-512.png'];
+const SHELL='balloon-shell-v2',FONTS='balloon-fonts';
+const FILES=['./','manifest.webmanifest','icon-180.png','icon-512.png','voice.bin'];
 addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('balloon-')&&x!==SHELL&&x!==FONTS).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{
