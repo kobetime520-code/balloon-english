@@ -16,8 +16,6 @@ addEventListener('fetch',e=>{
     return;
   }
   if(u.origin!==location.origin)return;
-  // The Japanese game in this folder has its own offline copy; leave its pages alone.
-  if(u.href.startsWith(new URL('chochin-nihongo/',registration.scope).href))return;
   const key=e.request.mode==='navigate'?new URL('./',registration.scope).href:u.href;
   e.respondWith(caches.open(SHELL).then(async c=>{
     const hit=await c.match(key);
