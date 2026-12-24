@@ -8,3 +8,13 @@
 !voice.bin
 !icon-180.png
 !icon-512.png
+!chochin-nihongo/
+chochin-nihongo/*
+!chochin-nihongo/index.html
+!chochin-nihongo/jp.js
+!chochin-nihongo/data.js
+!chochin-nihongo/voice.js
+!chochin-nihongo/sw.js
+!chochin-nihongo/manifest.webmanifest
+!chochin-nihongo/icon-180.png
+!chochin-nihongo/icon-512.png
